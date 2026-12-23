@@ -1,0 +1,12 @@
+services:
+  app:
+    build: .
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    env_file:
+      - .env
+    environment:
+      - DB_FILE=/app/data/people.db
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
