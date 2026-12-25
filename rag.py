@@ -1,16 +1,14 @@
 import json
 import os
 import re
-import sqlite3
 from typing import List
 
 import numpy as np
-from dotenv import load_dotenv
 from openai import OpenAI
 
-load_dotenv()
+from database import connection
+from errors import ModelError
 
-DB_FILE = os.getenv("DB_FILE", "data/people.db")
 ZHIPU_API_KEY = os.getenv("ZHIPU_API_KEY")
 ZHIPU_BASE_URL = "https://open.bigmodel.cn/api/paas/v4/"
 CHAT_MODEL = os.getenv("ZHIPU_CHAT_MODEL", "glm-4-flash")
@@ -22,32 +20,31 @@ _client = None
 def get_client() -> OpenAI:
     global _client
     if not ZHIPU_API_KEY:
-        raise RuntimeError("请先在 .env 里设置 ZHIPU_API_KEY（智谱开放平台的 API Key）")
+        raise ModelError("模型服务尚未配置", 503)
     if _client is None:
-        _client = OpenAI(api_key=ZHIPU_API_KEY, base_url=ZHIPU_BASE_URL)
+        _client = OpenAI(api_key=ZHIPU_API_KEY, base_url=ZHIPU_BASE_URL, timeout=30, max_retries=1)
     return _client
 
 
 def init_kb():
-    os.makedirs(os.path.dirname(DB_FILE) or ".", exist_ok=True)
-    conn = sqlite3.connect(DB_FILE)
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS knowledge_chunks (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            doc_name TEXT NOT NULL,
-            chunk_index INTEGER NOT NULL,
-            content TEXT NOT NULL,
-            embedding TEXT NOT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    with connection() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS knowledge_chunks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                doc_name TEXT NOT NULL,
+                chunk_index INTEGER NOT NULL,
+                content TEXT NOT NULL,
+                embedding TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """
         )
-        """
-    )
-    conn.commit()
-    conn.close()
 
 
 def chunk_text(text: str, chunk_size: int = 400, overlap: int = 80) -> List[str]:
+    if not 0 <= overlap < chunk_size:
+        raise ValueError("overlap 必须小于 chunk_size 且非负")
     text = re.sub(r"\s+", " ", text).strip()
     if not text:
         return []
@@ -56,34 +53,40 @@ def chunk_text(text: str, chunk_size: int = 400, overlap: int = 80) -> List[str]
     while start < len(text):
         end = start + chunk_size
         chunks.append(text[start:end])
-        start = end - overlap
-        if start >= len(text):
+        if end >= len(text):
             break
+        start = end - overlap
     return [c for c in chunks if c.strip()]
 
 
 def embed(texts: List[str]) -> List[List[float]]:
     client = get_client()
     resp = client.embeddings.create(model=EMBED_MODEL, input=texts)
-    return [d.embedding for d in resp.data]
+    ordered = sorted(resp.data, key=lambda item: item.index)
+    if [item.index for item in ordered] != list(range(len(texts))):
+        raise ModelError("向量结果不完整")
+    vectors = [item.embedding for item in ordered]
+    if any(not vec or not np.isfinite(vec).all() for vec in vectors):
+        raise ModelError("向量数据无效")
+    return vectors
 
 
 def add_document(doc_name: str, text: str) -> int:
-    init_kb()
     chunks = chunk_text(text)
     if not chunks:
         return 0
-    vectors = embed(chunks)
-    conn = sqlite3.connect(DB_FILE)
-    # 同一个文档重新上传时，先删掉旧的块，避免重复
-    conn.execute("DELETE FROM knowledge_chunks WHERE doc_name = ?", (doc_name,))
-    for i, (chunk, vec) in enumerate(zip(chunks, vectors)):
-        conn.execute(
+    vectors = []
+    for start in range(0, len(chunks), 16):
+        vectors.extend(embed(chunks[start:start + 16]))
+    if len({len(vec) for vec in vectors}) != 1:
+        raise ModelError("向量维度不一致")
+    with connection() as conn:
+        conn.execute("DELETE FROM knowledge_chunks WHERE doc_name = ?", (doc_name,))
+        conn.executemany(
             "INSERT INTO knowledge_chunks (doc_name, chunk_index, content, embedding) VALUES (?, ?, ?, ?)",
-            (doc_name, i, chunk, json.dumps(vec)),
+            ((doc_name, i, chunk, json.dumps(vec))
+             for i, (chunk, vec) in enumerate(zip(chunks, vectors, strict=True))),
         )
-    conn.commit()
-    conn.close()
     return len(chunks)
 
 
@@ -94,16 +97,19 @@ def _cosine(a, b) -> float:
 
 
 def retrieve(question: str, top_k: int = 3):
-    init_kb()
+    with connection() as conn:
+        rows = conn.execute(
+            "SELECT doc_name, chunk_index, content, embedding FROM knowledge_chunks"
+        ).fetchall()
+    if not rows:
+        return []
     qvec = embed([question])[0]
-    conn = sqlite3.connect(DB_FILE)
-    rows = conn.execute(
-        "SELECT doc_name, chunk_index, content, embedding FROM knowledge_chunks"
-    ).fetchall()
-    conn.close()
     scored = []
     for doc_name, idx, content, emb in rows:
-        scored.append((_cosine(qvec, json.loads(emb)), doc_name, idx, content))
+        vector = json.loads(emb)
+        if len(vector) != len(qvec):
+            raise ModelError("向量维度变化，请使用一致的模型重建知识库", 503)
+        scored.append((_cosine(qvec, vector), doc_name, idx, content))
     scored.sort(key=lambda x: x[0], reverse=True)
     return scored[:top_k]
 
@@ -130,6 +136,8 @@ def answer_question(question: str, top_k: int = 3):
         ],
         temperature=0.2,
     )
+    if not resp.choices or not resp.choices[0].message.content:
+        raise ModelError("模型未返回回答")
     answer = resp.choices[0].message.content
 
     sources = [
