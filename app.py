@@ -1,8 +1,11 @@
 import logging
 import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request, Response
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 import auth
 import knowledge
@@ -31,7 +34,9 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(version="1.2.0", title="数据清洗与查询 API（带登录权限）", lifespan=lifespan)
+app = FastAPI(version="1.3.0", title="数据清洗与查询 API（带登录权限）", lifespan=lifespan)
+WEB = Path(__file__).resolve().parent / "web"
+app.mount("/assets", StaticFiles(directory=WEB), name="assets")
 install_handlers(app)
 app.include_router(auth.router)
 app.include_router(people.router)
@@ -54,8 +59,16 @@ async def log_requests(request: Request, call_next):
 
 
 @app.get("/")
-def home():
+def home(request: Request, response: Response):
+    response.headers["Vary"] = "Accept"
+    if "text/html" in request.headers.get("accept", ""):
+        return FileResponse(WEB / "index.html", headers={"Vary": "Accept"})
     return {"message": "API 运行中，去 /docs 看看"}
+
+
+@app.get("/me")
+def current_profile(user: dict = Depends(auth.get_current_user)):
+    return {"username": user["sub"], "role": user["role"]}
 
 
 if __name__ == "__main__":

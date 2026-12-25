@@ -52,6 +52,22 @@ def test_clean_data_age_group():
     assert list(out["age_group"]) == ["30以下", "30以上"]
 
 
+def test_web_home_and_static_files(client):
+    assert "message" in client.get("/").json()
+    home = client.get("/", headers={"Accept": "text/html"})
+    assert home.headers["vary"] == "Accept"
+    assert "知序" in home.text
+    for path in ("/assets/style.css", "/assets/ui.js"):
+        assert path in home.text
+        assert client.get(path).status_code == 200
+    assert client.get("/assets/.env").status_code == 404
+
+
+def test_current_profile(client, admin):
+    assert client.get("/me").status_code == 401
+    assert client.get("/me", headers=admin).json() == {"username": "admin", "role": "admin"}
+
+
 def test_people_requires_login(client):
     r = client.get("/people")
     assert r.status_code == 401

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>知序 · 数据工作台</title>
+<link rel="stylesheet" href="/assets/style.css">
+<script defer src="/assets/ui.js"></script>
+</head>
+<body>
+<aside>
+  <div class="brand"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path fill="#a7a5ff" d="m1 10 16-9 16 9-16 9z"/><path fill="#7977ff" d="m1 17 5-3 11 6 11-6 5 3-16 9z"/><path fill="#54dbc2" d="m1 24 5-3 11 6 11-6 5 3-16 9z"/></svg>知序 <small>Studio</small></div>
+  <nav>
+    <button data-page="overview"><i data-i="grid"></i>数据概览</button>
+    <button data-page="people"><i data-i="table"></i>人员数据</button>
+    <button data-page="chat"><i data-i="spark"></i>知识问答</button>
+  </nav>
+  <a class="docs" href="/docs" target="_blank" rel="noopener"><i data-i="book"></i>API 文档 ↗</a>
+  <div class="version">知序工作台　v1.3.0</div>
+</aside>
+<main>
+<header><div>工作空间　/　<b id="crumb"></b></div><button id="account"></button></header>
+<div class="wrap">
+  <div class="line title"><h1 id="heading"></h1><span id="mode">示例数据</span>
+    <div class="actions">
+      <button id="reload" title="刷新数据" aria-label="刷新数据"><i data-i="refresh"></i></button>
+      <button id="upload" class="primary"></button>
+    </div>
+  </div>
+  <div id="notice" role="status" hidden></div>
+  <section id="overview">
+    <div id="metrics"></div>
+    <div class="charts">
+      <article><h2>年龄分布 <small>人数</small></h2><div id="bars"></div></article>
+      <article><h2>城市分布 <small>占比</small></h2><div id="cities"></div></article>
+    </div>
+  </section>
+  <article id="people">
+    <div class="line tools"><h2>人员明细</h2><label class="search"><i data-i="search"></i><input id="query" type="search" placeholder="搜索姓名、城市或 ID" aria-label="搜索人员"></label>
+    <select id="filter" aria-label="按城市筛选"></select></div>
+    <div class="scroll"><table><thead><tr><th>ID</th><th>姓名</th><th>年龄</th><th>城市</th><th>年龄分组</th></tr></thead><tbody id="rows"></tbody></table></div>
+    <footer class="line"><span id="count"></span><button id="prev" aria-label="上一页">‹</button><span id="page"></span><button id="next" aria-label="下一页">›</button></footer>
+  </article>
+  <article id="chat" hidden>
+    <div id="messages" aria-live="polite"></div>
+    <form id="ask"><textarea required maxlength="2000" rows="3" aria-label="问题" placeholder="向知识库提问，Enter 发送，Shift + Enter 换行"></textarea>
+      <div class="line"><label>检索片段数 <select aria-label="检索片段数"><option>1</option><option selected>3</option><option>5</option><option>10</option></select></label>
+      <button class="primary">发送 <i data-i="send"></i></button></div>
+    </form>
+  </article>
+</div>
+</main>
+<dialog id="modal">
+  <button class="close" aria-label="关闭">×</button>
+  <h2 id="caption"></h2>
+  <form id="auth">
+    <label>用户名<input required maxlength="64" name="username" autocomplete="username" placeholder="请输入用户名"></label>
+    <label>密码<input type="password" required name="password" autocomplete="current-password" placeholder="请输入密码"></label>
+    <button class="primary">登录</button><button id="toggle" type="button">创建普通用户账号</button>
+  </form>
+  <form id="importer" hidden><p id="hint"></p>
+    <input id="file" required name="file" type="file" aria-label="选择文件">
+    <button class="primary">确认上传</button>
+  </form>
+  <p id="error" role="alert"></p>
+</dialog>
+</body></html>
