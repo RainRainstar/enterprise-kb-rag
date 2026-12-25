@@ -1,6 +1,9 @@
 # 学习用脚本：CSV → pandas 清洗 → people_clean.csv → SQLite
 # 请在项目根目录运行：python scripts/learning_pipeline.py
 import csv
+from pathlib import Path
+
+Path("data").mkdir(exist_ok=True)
 
 rows = [
     ["id", "name", "age", "city"],
@@ -9,14 +12,14 @@ rows = [
     ["3", "Cathy", "", "JiNan"],
 ]
 
-with open("samples/people.csv","w",newline="",encoding="utf-8-sig") as f:
+with open("data/practice_people.csv","w",newline="",encoding="utf-8-sig") as f:
     csv.writer(f).writerows(rows)
 
 
 import pandas as pd
 
 
-df = pd.read_csv("samples/people.csv")
+df = pd.read_csv("data/practice_people.csv")
 print("行数，列数:",df.shape)
 print("列名:",list(df.columns))
 print(df.head())
@@ -40,7 +43,7 @@ print(df)
 
 import sqlite3
 
-conn = sqlite3.connect("data/people.db")
+conn = sqlite3.connect("data/practice.db")
 
 df.to_sql("people",conn,if_exists="replace",index=False)
 

@@ -1,4 +1,4 @@
-# 企业知识库与 AI 数据分析平台（MVP）
+# 企业知识库与 AI 数据分析平台 v1.1.0
 
 一个基于 **FastAPI + RAG** 的企业知识库问答平台：
 上传文档 → 自动切块 → 向量化 → 检索 → 大模型问答（带来源）。
@@ -47,13 +47,22 @@
 └── .env                  # 本地环境变量（已 gitignore）
 ```
 
+## v1.1 升级说明
+
+- 启动时读取 SECRET_KEY（至少32字符）和 ADMIN_PASSWORD（至少12字符）。切换密钥后需重新登录。启动时按配置同步内置 admin 密码，旧版其他账号统一恢复为普通用户。注册只接受 username 和 password。
+- /upload 接受最多 5 MiB 的 UTF-8 CSV，字段为 id、name、age、city。id 为非负整数，姓名与城市必填。年龄范围 0–150，部分空值用去重后的批内均值填补，全空退回。完全重复行合并，批内同号不同记录返回 422。
+- 导入按事务追加。已有 ID 冲突返回 409，整批回滚。重复导入示例也会返回 409。练习脚本使用 data/practice.db 和 data/practice_people.csv。
+- 旧库如曾导入非标准列，请先备份并核对 people 表包含 id、name、age、city、age_group。
+
 ## 快速开始
 
 ### 1. 配置环境变量
 
-复制 `.env.example` 为 `.env`，填上智谱 API Key：
+复制 `.env.example` 为 `.env`，填入智谱 API Key 和两个独立的随机值。可执行两次 `python -c "import secrets; print(secrets.token_urlsafe(36))"` 分别生成。
 
 ```
+SECRET_KEY=
+ADMIN_PASSWORD=
 ZHIPU_API_KEY=你的key
 ZHIPU_CHAT_MODEL=glm-4-flash
 ZHIPU_EMBED_MODEL=embedding-3
@@ -68,7 +77,7 @@ uvicorn app:app --reload
 
 打开 <http://127.0.0.1:8000/docs>
 
-默认管理员：`admin / admin123`（仅演示用）
+管理员用户名为 `admin`，密码见本地 `.env` 的 `ADMIN_PASSWORD`。
 
 测试：`POST /upload` 选 `samples/people.csv`，`POST /knowledge/upload` 选
 `samples/knowledge_demo.txt`，然后 `POST /chat` 提问。
@@ -79,7 +88,7 @@ uvicorn app:app --reload
 docker compose up --build
 ```
 
-同样访问 <http://127.0.0.1:8000/docs>。默认管理员：`admin / admin123`。
+同样访问 <http://127.0.0.1:8000/docs>。管理员使用同一份环境配置。
 
 端口冲突时可用 `APP_PORT` 换端口，例如 `APP_PORT=8020 docker compose up -d`
 （PowerShell：`$env:APP_PORT=8020; docker compose up -d`）。
